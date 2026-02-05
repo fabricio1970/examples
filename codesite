@@ -1,0 +1,104 @@
+unit uPerfLogCodsite;
+
+interface
+
+uses
+  System.SysUtils,
+  System.Diagnostics,
+  CodeSiteLogging;
+
+type
+  TPerfSection = (psTotal, psStep1, psStep2, psStep3,psStep4,psCustom);
+
+  TPerfLogCodsite = class
+  private
+    class var FEnabled: Boolean;
+    class var FTimers: array[TPerfSection] of TStopwatch;
+    class var FMsgTimer: TStopwatch;
+    class var FMsgActive: Boolean;
+    class var FLastMsgTime: Int64;
+  public
+    class property Enabled: Boolean read FEnabled write FEnabled;
+
+    class procedure Enter(const Metodo: string);
+    class procedure Exit(const Metodo: string);
+
+    class procedure Start(const Secao: TPerfSection; const Descricao: string = '');
+    class procedure Stop(const Secao: TPerfSection; const Descricao: string);
+
+    class procedure Msg(const Texto: string);
+
+    class procedure AddMsg(const Texto: string);
+  end;
+
+implementation
+
+class procedure TPerfLogCodsite.AddMsg(const Texto: string);
+begin
+    if FEnabled then
+       CodeSite.Send( Texto);
+
+end;
+
+class procedure TPerfLogCodsite.Enter(const Metodo: string);
+begin
+  if FEnabled then
+  begin
+    CodeSite.EnterMethod(Metodo);
+    FMsgActive := False;
+  end;
+end;
+
+class procedure TPerfLogCodsite.Exit(const Metodo: string);
+begin
+  if FEnabled and FMsgActive then
+  begin
+    FMsgTimer.Stop;
+    CodeSite.Send('⏱ Fim Msg: ' + FMsgTimer.ElapsedMilliseconds.ToString + ' ms');
+  end;
+  if FEnabled then
+    CodeSite.ExitMethod(Metodo);
+end;
+
+class procedure TPerfLogCodsite.Start(const Secao: TPerfSection; const Descricao: string);
+begin
+  if FEnabled then
+  begin
+    FTimers[Secao] := TStopwatch.StartNew;
+    if Descricao <> '' then
+      CodeSite.Send('▶ Início: ' + Descricao);
+  end;
+end;
+
+class procedure TPerfLogCodsite.Stop(const Secao: TPerfSection; const Descricao: string);
+begin
+  if FEnabled then
+  begin
+    FTimers[Secao].Stop;
+    CodeSite.Send('⏱ ' + Descricao + ': ' +
+      FTimers[Secao].ElapsedMilliseconds.ToString + ' ms');
+  end;
+end;
+
+class procedure TPerfLogCodsite.Msg(const Texto: string);
+begin
+  if FEnabled then
+  begin
+    // Para Msg anterior (se existir)
+    if FMsgActive then
+    begin
+      FMsgTimer.Stop;
+      CodeSite.Send('⏱ [' + Texto + ']: ' + FMsgTimer.ElapsedMilliseconds.ToString + ' ms');
+    end;
+
+    // Inicia nova Msg
+    //CodeSite.Send('▶ ' + Texto);
+    FMsgTimer := TStopwatch.StartNew;
+    FMsgActive := True;
+  end;            
+end;
+
+initialization
+  TPerfLogCodsite.FEnabled := True;
+
+end.
